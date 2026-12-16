@@ -307,6 +307,11 @@ fn enforce_control_plane(mut config: Mapping, snapshot: Mapping) -> Mapping {
     config
 }
 
+/// TUN fields whose final values remain owned by Merge/Script in the HFGJ fork.
+/// Settings may still display and persist these fields, but must not overwrite
+/// an explicit value from the user's configuration pipeline.
+const HFGJ_CONFIG_OWNED_TUN_KEYS: &[&str] = &["dns-hijack", "route-exclude-address"];
+
 /// Only saved GUI fields and the verge switch override profile settings.
 fn gui_tun_keys(clash_config: &Mapping) -> Vec<Value> {
     let mut keys = vec![Value::from("enable")];
@@ -314,11 +319,37 @@ fn gui_tun_keys(clash_config: &Mapping) -> Vec<Value> {
         keys.extend(
             tun::GUI_KEYS
                 .iter()
+                .filter(|key| !HFGJ_CONFIG_OWNED_TUN_KEYS.contains(*key))
                 .filter(|key| tun.get(**key).is_some_and(|value| !value.is_null()))
                 .map(|key| Value::from(*key)),
         );
     }
     keys
+}
+
+#[cfg(test)]
+mod hfgj_config_owned_tun_tests {
+    use super::{Mapping, Value, gui_tun_keys};
+
+    #[test]
+    fn config_owned_tun_fields_are_not_authoritative() {
+        let mut tun = Mapping::new();
+        tun.insert(Value::from("dns-hijack"), Value::Sequence(vec![Value::from("any:53")]));
+        tun.insert(
+            Value::from("route-exclude-address"),
+            Value::Sequence(vec![Value::from("192.168.0.0/16")]),
+        );
+        tun.insert(Value::from("stack"), Value::from("mixed"));
+
+        let mut clash = Mapping::new();
+        clash.insert(Value::from("tun"), Value::Mapping(tun));
+
+        let keys = gui_tun_keys(&clash);
+        assert!(keys.contains(&Value::from("enable")));
+        assert!(keys.contains(&Value::from("stack")));
+        assert!(!keys.contains(&Value::from("dns-hijack")));
+        assert!(!keys.contains(&Value::from("route-exclude-address")));
+    }
 }
 
 fn snapshot_tun(config: &Mapping, gui_tun_keys: &[Value]) -> Mapping {

@@ -170,6 +170,10 @@ export async function getProxyView(): Promise<ProxyViewV1> {
   if (view.schemaVersion !== 1) {
     throw new Error('Unsupported proxy view schema: ' + view.schemaVersion)
   }
+  // Do not replace a complete proxy snapshot with incomplete provider data.
+  if (view.providerState === 'unavailable') {
+    throw new Error('Proxy providers are unavailable')
+  }
   return view
 }
 

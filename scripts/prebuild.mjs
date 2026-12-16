@@ -9,6 +9,7 @@ import AdmZip from 'adm-zip'
 import { HttpsProxyAgent } from 'https-proxy-agent'
 import { extract } from 'tar'
 
+import { pinnedCoreVersion } from './hfgj-release.mjs'
 import { resolveServiceRelease } from './service-release.mjs'
 import { log_debug, log_error, log_info, log_success } from './utils.mjs'
 
@@ -162,12 +163,28 @@ async function updateHashCache(targetPath) {
 const META_ALPHA_VERSION_URL =
   'https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/version.txt'
 const META_ALPHA_URL_PREFIX = `https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha`
+const HFGJ_META_ALPHA_VERSION_URL =
+  'https://github.com/hfgj/mihomo/releases/download/HFGJ-Alpha/version.txt'
+const HFGJ_META_ALPHA_URL_PREFIX =
+  'https://github.com/hfgj/mihomo/releases/download/HFGJ-Alpha'
 let META_ALPHA_VERSION
 
 const META_VERSION_URL =
   'https://github.com/MetaCubeX/mihomo/releases/latest/download/version.txt'
 const META_URL_PREFIX = `https://github.com/MetaCubeX/mihomo/releases/download`
+const HFGJ_META_VERSION_URL =
+  'https://github.com/hfgj/mihomo/releases/download/HFGJ-Stable/version.txt'
+const HFGJ_META_URL_PREFIX =
+  'https://github.com/hfgj/mihomo/releases/download/HFGJ-Stable'
 let META_VERSION
+
+// HFGJ Stable is published for Windows and macOS x64/arm64.
+// HFGJ Alpha currently only publishes Windows x64/arm64; macOS Alpha stays upstream.
+const USE_HFGJ_STABLE_CORE =
+  (platform === 'win32' || platform === 'darwin') &&
+  (arch === 'x64' || arch === 'arm64')
+const USE_HFGJ_ALPHA_CORE =
+  platform === 'win32' && (arch === 'x64' || arch === 'arm64')
 
 const META_ALPHA_MAP = {
   'win32-x64': 'mihomo-windows-amd64-v2',
@@ -197,10 +214,23 @@ const META_MAP = {
   'linux-loong64': 'mihomo-linux-loong64',
 }
 
+const HFGJ_META_MAP = {
+  'win32-x64': 'mihomo-windows-amd64-v2',
+  'win32-arm64': 'mihomo-windows-arm64',
+  'darwin-x64': 'mihomo-darwin-amd64-v1',
+  'darwin-arm64': 'mihomo-darwin-arm64',
+}
+
 // Release discovery
 async function getLatestAlphaVersion() {
+  const versionURL = USE_HFGJ_ALPHA_CORE
+    ? HFGJ_META_ALPHA_VERSION_URL
+    : META_ALPHA_VERSION_URL
+  const cacheKey = USE_HFGJ_ALPHA_CORE
+    ? 'HFGJ_META_ALPHA_VERSION'
+    : 'META_ALPHA_VERSION'
   if (!FORCE) {
-    const cached = await getCachedVersion('META_ALPHA_VERSION')
+    const cached = await getCachedVersion(cacheKey)
     if (cached) {
       META_ALPHA_VERSION = cached
       return
@@ -215,17 +245,15 @@ async function getLatestAlphaVersion() {
   if (httpProxy) options.agent = new HttpsProxyAgent(httpProxy)
 
   try {
-    const response = await fetch(META_ALPHA_VERSION_URL, {
+    const response = await fetch(versionURL, {
       ...options,
       method: 'GET',
     })
     if (!response.ok)
-      throw new Error(
-        `Failed to fetch ${META_ALPHA_VERSION_URL}: ${response.status}`,
-      )
+      throw new Error(`Failed to fetch ${versionURL}: ${response.status}`)
     META_ALPHA_VERSION = (await response.text()).trim()
     log_info(`Latest alpha version: ${META_ALPHA_VERSION}`)
-    await setCachedVersion('META_ALPHA_VERSION', META_ALPHA_VERSION)
+    await setCachedVersion(cacheKey, META_ALPHA_VERSION)
   } catch (err) {
     log_error('Error fetching latest alpha version:', err.message)
     process.exit(1)
@@ -233,8 +261,17 @@ async function getLatestAlphaVersion() {
 }
 
 async function getLatestReleaseVersion() {
+  const pinned = pinnedCoreVersion()
+  if (USE_HFGJ_STABLE_CORE && pinned) {
+    META_VERSION = pinned
+    return
+  }
+  const versionURL = USE_HFGJ_STABLE_CORE
+    ? HFGJ_META_VERSION_URL
+    : META_VERSION_URL
+  const cacheKey = USE_HFGJ_STABLE_CORE ? 'HFGJ_META_VERSION' : 'META_VERSION'
   if (!FORCE) {
-    const cached = await getCachedVersion('META_VERSION')
+    const cached = await getCachedVersion(cacheKey)
     if (cached) {
       META_VERSION = cached
       return
@@ -249,15 +286,15 @@ async function getLatestReleaseVersion() {
   if (httpProxy) options.agent = new HttpsProxyAgent(httpProxy)
 
   try {
-    const response = await fetch(META_VERSION_URL, {
+    const response = await fetch(versionURL, {
       ...options,
       method: 'GET',
     })
     if (!response.ok)
-      throw new Error(`Failed to fetch ${META_VERSION_URL}: ${response.status}`)
+      throw new Error(`Failed to fetch ${versionURL}: ${response.status}`)
     META_VERSION = (await response.text()).trim()
     log_info(`Latest release version: ${META_VERSION}`)
-    await setCachedVersion('META_VERSION', META_VERSION)
+    await setCachedVersion(cacheKey, META_VERSION)
   } catch (err) {
     log_error('Error fetching latest release version:', err.message)
     process.exit(1)
@@ -280,12 +317,18 @@ function mihomoAlpha() {
     targetFile: `verge-mihomo-alpha-${SIDECAR_HOST}${isWin ? '.exe' : ''}`,
     exeFile: `${name}${isWin ? '.exe' : ''}`,
     zipFile: `${name}-${META_ALPHA_VERSION}.${urlExt}`,
-    downloadURL: `${META_ALPHA_URL_PREFIX}/${name}-${META_ALPHA_VERSION}.${urlExt}`,
+    downloadURL: USE_HFGJ_ALPHA_CORE
+      ? `${HFGJ_META_ALPHA_URL_PREFIX}/${name}-${META_ALPHA_VERSION}.${urlExt}`
+      : `${META_ALPHA_URL_PREFIX}/${name}-${META_ALPHA_VERSION}.${urlExt}`,
   }
 }
 
 function mihomo() {
-  const name = META_MAP[`${platform}-${arch}`]
+  const key = `${platform}-${arch}`
+  const name = USE_HFGJ_STABLE_CORE ? HFGJ_META_MAP[key] : META_MAP[key]
+  if (!name) {
+    throw new Error(`clash meta unsupported HFGJ platform "${key}"`)
+  }
   const isWin = platform === 'win32'
   const urlExt = isWin ? 'zip' : 'gz'
   return {
@@ -293,7 +336,9 @@ function mihomo() {
     targetFile: `verge-mihomo-${SIDECAR_HOST}${isWin ? '.exe' : ''}`,
     exeFile: `${name}${isWin ? '.exe' : ''}`,
     zipFile: `${name}-${META_VERSION}.${urlExt}`,
-    downloadURL: `${META_URL_PREFIX}/${META_VERSION}/${name}-${META_VERSION}.${urlExt}`,
+    downloadURL: USE_HFGJ_STABLE_CORE
+      ? `${HFGJ_META_URL_PREFIX}/${name}-${META_VERSION}.${urlExt}`
+      : `${META_URL_PREFIX}/${META_VERSION}/${name}-${META_VERSION}.${urlExt}`,
   }
 }
 

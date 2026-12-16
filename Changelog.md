@@ -1,3 +1,12 @@
+## v2.5.9
+
+**HFGJ 定制版沿用的修复**
+
+- 防止 Provider 查询失败导致节点集体变灰或完整快照被覆盖
+- 保留自定义链式代理 `dialer-proxy` 配置
+- 保留已验证的 DNS 覆写、专用 Mihomo 更新渠道与签名更新策略
+
+- **Mihomo(Meta) 内核升级至 v1.19.33**
 <!-- Release-notes skeleton. Entries accumulate in ./Changelog.md as PRs land;
      before publishing a release, distill them:
      - user-visible changes only — no dev tooling, CI fixes, or refactors whose
@@ -24,6 +33,10 @@
 ## v2.6.0
 
 - **Mihomo 内核升级至 v1.19.35**
+
+**HFGJ 定制版沿用的修复**
+
+- macOS：保持系统 DNS 用户自有，TUN 模式不再设置或恢复 DNS
 
 <details>
 <summary><strong> 🐞 修复问题 </strong></summary>
