@@ -178,6 +178,12 @@ jobs:
               resolve_ours "$workflow"
             done
 
+            # Keep README.md deleted even if upstream modifies it.
+            if git diff --name-only --diff-filter=U -- README.md | grep -q .; then
+              echo "Resolve by keeping README.md deleted"
+              git rm -f --ignore-unmatch README.md
+            fi
+
             REMAINING="$(git diff --name-only --diff-filter=U)"
             if [ -n "$REMAINING" ]; then
               echo "::error::Unresolved upstream/HFGJ conflicts require review:"
